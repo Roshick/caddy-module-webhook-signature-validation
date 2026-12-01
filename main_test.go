@@ -1,4 +1,4 @@
-package caddy_module_github_webhook
+package caddy_module_webhook_signature_validation
 
 import (
 	"crypto/hmac"
@@ -93,10 +93,10 @@ func TestUnmarshalCaddyfile(t *testing.T) {
 		wantSecret string
 		wantHeader string
 	}{
-		{"secret only", `validate_github_webhook_payload s3cret`, false, "s3cret", ""},
-		{"secret and header", `validate_github_webhook_payload s3cret X-Signature-256`, false, "s3cret", "X-Signature-256"},
-		{"no args", `validate_github_webhook_payload`, true, "", ""},
-		{"too many args", `validate_github_webhook_payload s3cret X-Signature-256 extra`, true, "", ""},
+		{"secret only", `validate_webhook_signature s3cret`, false, "s3cret", ""},
+		{"secret and header", `validate_webhook_signature s3cret X-Signature-256`, false, "s3cret", "X-Signature-256"},
+		{"no args", `validate_webhook_signature`, true, "", ""},
+		{"too many args", `validate_webhook_signature s3cret X-Signature-256 extra`, true, "", ""},
 	}
 
 	for _, tt := range tests {

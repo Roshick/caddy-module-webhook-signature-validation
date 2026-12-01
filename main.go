@@ -1,4 +1,4 @@
-package caddy_module_github_webhook
+package caddy_module_webhook_signature_validation
 
 import (
 	"bytes"
@@ -17,7 +17,7 @@ import (
 
 func init() {
 	caddy.RegisterModule(Middleware{})
-	httpcaddyfile.RegisterHandlerDirective("validate_github_webhook_payload", parseCaddyfile)
+	httpcaddyfile.RegisterHandlerDirective("validate_webhook_signature", parseCaddyfile)
 }
 
 const defaultHeaderName = "X-Hub-Signature-256"
@@ -32,7 +32,7 @@ type Middleware struct {
 // CaddyModule returns the Caddy module information.
 func (Middleware) CaddyModule() caddy.ModuleInfo {
 	return caddy.ModuleInfo{
-		ID:  "http.handlers.github_webhook_validation_payload",
+		ID:  "http.handlers.webhook_signature_validation",
 		New: func() caddy.Module { return new(Middleware) },
 	}
 }
@@ -48,7 +48,7 @@ func (m *Middleware) Provision(_ caddy.Context) error {
 // Validate implements caddy.Validator.
 func (m *Middleware) Validate() error {
 	if m.Secret == "" {
-		return fmt.Errorf("github webhook secret is empty")
+		return fmt.Errorf("webhook secret is empty")
 	}
 
 	return nil
