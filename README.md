@@ -1,6 +1,6 @@
 # Caddy GitHub Webhook Payload Validation Module
 
-This Caddy handler module validates GitHub webhook payloads by using a shared secret. It ensures that the incoming webhooks are legitimate and come from GitHub, thereby enhancing security for your application.
+This Caddy handler module validates GitHub webhook payloads (and GitHub-like payloads, e.g. from Spacelift) by using a shared secret. It ensures that the incoming webhooks are legitimate, thereby enhancing security for your application.
 
 ## Directive
 
@@ -9,6 +9,7 @@ The directive for this module is `validate_github_webhook_payload`.
 ## Features
 
 - Validates GitHub webhook payloads.
+- Validates GitHub-like webhook payloads (HMAC-SHA256, `sha256=<hex>`) sent in a custom header, e.g. Spacelift's `X-Signature-256`.
 - Uses a shared secret to ensure the request integrity.
 - Compatible with Caddy v2.
 
@@ -41,7 +42,7 @@ To configure the `validate_github_webhook_payload` directive in your Caddyfile, 
 
 :80
 
-validate_github_webhook_payload <your_secret_here>
+validate_github_webhook_payload <your_secret_here> [<signature_header_name>]
 
 route {
     # Your other directives
@@ -50,6 +51,14 @@ route {
 ```
 
 Replace `<your_secret_here>` with the actual secret that you have configured in your GitHub webhook settings.
+
+`<signature_header_name>` is optional and defaults to `X-Hub-Signature-256`. Set it for GitHub-like senders that use a different header, e.g. `X-Signature-256` for Spacelift:
+
+```caddyfile
+validate_github_webhook_payload {$SPACELIFT_WEBHOOK_SECRET} X-Signature-256
+```
+
+In JSON config, use the `secret` and `header_name` fields.
 
 ## Usage
 
