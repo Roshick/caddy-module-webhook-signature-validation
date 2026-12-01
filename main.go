@@ -1,4 +1,4 @@
-package caddy_module_github_webhook
+package caddy_module_webhook_signature_validation
 
 import (
 	"bytes"
@@ -17,26 +17,38 @@ import (
 
 func init() {
 	caddy.RegisterModule(Middleware{})
-	httpcaddyfile.RegisterHandlerDirective("validate_github_webhook_payload", parseCaddyfile)
+	httpcaddyfile.RegisterHandlerDirective("validate_webhook_signature", parseCaddyfile)
 }
+
+const defaultHeaderName = "X-Hub-Signature-256"
 
 // Middleware implements an HTTP handler.
 type Middleware struct {
 	Secret string `json:"secret,omitempty"`
+	// HeaderName is the request header carrying the signature. Defaults to X-Hub-Signature-256.
+	HeaderName string `json:"header_name,omitempty"`
 }
 
 // CaddyModule returns the Caddy module information.
 func (Middleware) CaddyModule() caddy.ModuleInfo {
 	return caddy.ModuleInfo{
-		ID:  "http.handlers.github_webhook_validation_payload",
+		ID:  "http.handlers.webhook_signature_validation",
 		New: func() caddy.Module { return new(Middleware) },
 	}
+}
+
+// Provision implements caddy.Provisioner.
+func (m *Middleware) Provision(_ caddy.Context) error {
+	if m.HeaderName == "" {
+		m.HeaderName = defaultHeaderName
+	}
+	return nil
 }
 
 // Validate implements caddy.Validator.
 func (m *Middleware) Validate() error {
 	if m.Secret == "" {
-		return fmt.Errorf("github webhook secret is empty")
+		return fmt.Errorf("webhook secret is empty")
 	}
 
 	return nil
@@ -55,7 +67,7 @@ func (m Middleware) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddy
 	}
 	r.Body = io.NopCloser(&buffer)
 
-	actual := []byte(strings.TrimPrefix(r.Header.Get("X-Hub-Signature-256"), "sha256="))
+	actual := []byte(strings.TrimPrefix(r.Header.Get(m.HeaderName), "sha256="))
 
 	mac := hmac.New(sha256.New, []byte(m.Secret))
 	mac.Write(payloadBytes)
@@ -82,8 +94,17 @@ func (m *Middleware) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
 		return d.ArgErr()
 	}
 
-	// store the argument
 	m.Secret = d.Val()
+
+	// optional signature header name
+	if d.NextArg() {
+		m.HeaderName = d.Val()
+	}
+
+	if d.NextArg() {
+		return d.ArgErr()
+	}
+
 	return nil
 }
 
@@ -96,6 +117,7 @@ func parseCaddyfile(h httpcaddyfile.Helper) (caddyhttp.MiddlewareHandler, error)
 
 // Interface guards
 var (
+	_ caddy.Provisioner           = (*Middleware)(nil)
 	_ caddy.Validator             = (*Middleware)(nil)
 	_ caddyhttp.MiddlewareHandler = (*Middleware)(nil)
 	_ caddyfile.Unmarshaler       = (*Middleware)(nil)

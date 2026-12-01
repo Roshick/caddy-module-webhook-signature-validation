@@ -1,4 +1,4 @@
-module github.com/Roshick/caddy-module-github-webhook-validation-payload
+module github.com/Roshick/caddy-module-webhook-signature-validation
 
 go 1.26.0
 
