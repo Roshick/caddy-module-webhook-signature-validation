@@ -1,4 +1,4 @@
-package caddy_module_webhook_signature_validation
+package webhooksignaturevalidation
 
 import (
 	"bytes"
@@ -6,17 +6,19 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
+	"net/http"
+	"strings"
+
 	"github.com/caddyserver/caddy/v2"
 	"github.com/caddyserver/caddy/v2/caddyconfig/caddyfile"
 	"github.com/caddyserver/caddy/v2/caddyconfig/httpcaddyfile"
 	"github.com/caddyserver/caddy/v2/modules/caddyhttp"
-	"io"
-	"net/http"
-	"strings"
 )
 
+//nolint:gochecknoinits // Caddy modules must register themselves via a package-level init function.
 func init() {
-	caddy.RegisterModule(Middleware{})
+	caddy.RegisterModule(new(Middleware))
 	httpcaddyfile.RegisterHandlerDirective("validate_webhook_signature", parseCaddyfile)
 }
 
@@ -30,7 +32,7 @@ type Middleware struct {
 }
 
 // CaddyModule returns the Caddy module information.
-func (Middleware) CaddyModule() caddy.ModuleInfo {
+func (*Middleware) CaddyModule() caddy.ModuleInfo {
 	return caddy.ModuleInfo{
 		ID:  "http.handlers.webhook_signature_validation",
 		New: func() caddy.Module { return new(Middleware) },
@@ -55,13 +57,13 @@ func (m *Middleware) Validate() error {
 }
 
 // ServeHTTP implements caddyhttp.MiddlewareHandler.
-func (m Middleware) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyhttp.Handler) error {
+func (m *Middleware) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyhttp.Handler) error {
 	var buffer bytes.Buffer
 	r.Body = io.NopCloser(io.TeeReader(r.Body, &buffer))
 	payloadBytes, err := io.ReadAll(r.Body)
 	if err != nil {
 		// bad request in case of payload error
-		w.WriteHeader(400)
+		w.WriteHeader(http.StatusBadRequest)
 		_, err = w.Write(nil)
 		return err
 	}
@@ -75,7 +77,7 @@ func (m Middleware) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddy
 
 	if !hmac.Equal(actual, expected) {
 		// unauthorized in case of invalid signature
-		w.WriteHeader(401)
+		w.WriteHeader(http.StatusUnauthorized)
 		_, err = w.Write(nil)
 		return err
 	}
@@ -110,12 +112,12 @@ func (m *Middleware) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
 
 // parseCaddyfile unmarshals tokens from h into a new Middleware.
 func parseCaddyfile(h httpcaddyfile.Helper) (caddyhttp.MiddlewareHandler, error) {
-	var m Middleware
+	m := new(Middleware)
 	err := m.UnmarshalCaddyfile(h.Dispenser)
 	return m, err
 }
 
-// Interface guards
+// Interface guards.
 var (
 	_ caddy.Provisioner           = (*Middleware)(nil)
 	_ caddy.Validator             = (*Middleware)(nil)
