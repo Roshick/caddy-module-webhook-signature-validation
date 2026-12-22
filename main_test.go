@@ -1,4 +1,4 @@
-package caddy_module_webhook_signature_validation
+package webhooksignaturevalidation_test
 
 import (
 	"crypto/hmac"
@@ -13,7 +13,11 @@ import (
 	"github.com/caddyserver/caddy/v2"
 	"github.com/caddyserver/caddy/v2/caddyconfig/caddyfile"
 	"github.com/caddyserver/caddy/v2/modules/caddyhttp"
+
+	webhooksignaturevalidation "github.com/Roshick/caddy-module-webhook-signature-validation"
 )
+
+type Middleware = webhooksignaturevalidation.Middleware
 
 const testSecret = "my_super_secret"
 
@@ -23,7 +27,7 @@ func sign(payload string) string {
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
 
-func provisioned(t *testing.T, m Middleware) Middleware {
+func provisioned(t *testing.T, m *Middleware) *Middleware {
 	t.Helper()
 	if err := m.Provision(caddy.Context{}); err != nil {
 		t.Fatalf("provision: %v", err)
@@ -34,7 +38,7 @@ func provisioned(t *testing.T, m Middleware) Middleware {
 	return m
 }
 
-func serve(t *testing.T, m Middleware, payload string, headers map[string]string) (int, string) {
+func serve(t *testing.T, m *Middleware, payload string, headers map[string]string) (int, string) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(payload))
 	for k, v := range headers {
@@ -57,23 +61,47 @@ func serve(t *testing.T, m Middleware, payload string, headers map[string]string
 }
 
 func TestServeHTTP(t *testing.T) {
+	t.Parallel()
+
 	payload := `{"hello":"world"}`
 
 	tests := []struct {
 		name       string
-		middleware Middleware
+		middleware *Middleware
 		headers    map[string]string
 		wantStatus int
 	}{
-		{"default header valid", Middleware{Secret: testSecret}, map[string]string{"X-Hub-Signature-256": sign(payload)}, http.StatusOK},
-		{"default header invalid", Middleware{Secret: testSecret}, map[string]string{"X-Hub-Signature-256": "sha256=deadbeef"}, http.StatusUnauthorized},
-		{"default header missing", Middleware{Secret: testSecret}, nil, http.StatusUnauthorized},
-		{"custom header valid", Middleware{Secret: testSecret, HeaderName: "X-Signature-256"}, map[string]string{"X-Signature-256": sign(payload)}, http.StatusOK},
-		{"custom header ignores default header", Middleware{Secret: testSecret, HeaderName: "X-Signature-256"}, map[string]string{"X-Hub-Signature-256": sign(payload)}, http.StatusUnauthorized},
+		{
+			"default header valid",
+			&Middleware{Secret: testSecret},
+			map[string]string{"X-Hub-Signature-256": sign(payload)},
+			http.StatusOK,
+		},
+		{
+			"default header invalid",
+			&Middleware{Secret: testSecret},
+			map[string]string{"X-Hub-Signature-256": "sha256=deadbeef"},
+			http.StatusUnauthorized,
+		},
+		{"default header missing", &Middleware{Secret: testSecret}, nil, http.StatusUnauthorized},
+		{
+			"custom header valid",
+			&Middleware{Secret: testSecret, HeaderName: "X-Signature-256"},
+			map[string]string{"X-Signature-256": sign(payload)},
+			http.StatusOK,
+		},
+		{
+			"custom header ignores default header",
+			&Middleware{Secret: testSecret, HeaderName: "X-Signature-256"},
+			map[string]string{"X-Hub-Signature-256": sign(payload)},
+			http.StatusUnauthorized,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			status, body := serve(t, provisioned(t, tt.middleware), payload, tt.headers)
 			if status != tt.wantStatus {
 				t.Fatalf("status = %d, want %d", status, tt.wantStatus)
@@ -86,6 +114,8 @@ func TestServeHTTP(t *testing.T) {
 }
 
 func TestUnmarshalCaddyfile(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name       string
 		input      string
@@ -101,6 +131,8 @@ func TestUnmarshalCaddyfile(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			var m Middleware
 			err := m.UnmarshalCaddyfile(caddyfile.NewTestDispenser(tt.input))
 			if (err != nil) != tt.wantErr {
@@ -110,15 +142,23 @@ func TestUnmarshalCaddyfile(t *testing.T) {
 				return
 			}
 			if m.Secret != tt.wantSecret || m.HeaderName != tt.wantHeader {
-				t.Fatalf("got secret=%q header=%q, want secret=%q header=%q", m.Secret, m.HeaderName, tt.wantSecret, tt.wantHeader)
+				t.Fatalf(
+					"got secret=%q header=%q, want secret=%q header=%q",
+					m.Secret,
+					m.HeaderName,
+					tt.wantSecret,
+					tt.wantHeader,
+				)
 			}
 		})
 	}
 }
 
 func TestProvisionDefaultsHeader(t *testing.T) {
-	m := provisioned(t, Middleware{Secret: testSecret})
-	if m.HeaderName != defaultHeaderName {
-		t.Fatalf("header = %q, want %q", m.HeaderName, defaultHeaderName)
+	t.Parallel()
+
+	m := provisioned(t, &Middleware{Secret: testSecret})
+	if m.HeaderName != "X-Hub-Signature-256" {
+		t.Fatalf("header = %q, want %q", m.HeaderName, "X-Hub-Signature-256")
 	}
 }
